@@ -10,7 +10,12 @@ import {
   submitLostReportWorkflow,
   submitVerificationAnswersWorkflow,
 } from '@/lib/agents/orchestrator';
-import { clearAllDrishtiData, getDb } from '@/lib/storage/db';
+import {
+  clearAgentTimelineEvents,
+  clearAllDrishtiData,
+  getDb,
+  purgeStaleUnconfiguredAgentEvents,
+} from '@/lib/storage/db';
 import { loadSyntheticDemoData } from '@/lib/storage/demo-data';
 import {
   markAllNotificationsAsReadForPortal,
@@ -231,5 +236,45 @@ describe('Drishti Multi-Agent Orchestrator & Dual-Confirmation Workflows', () =>
     await dismissMatchWorkflow(matches[0]!.id);
     const updated = await getDb().matches.get(matches[0]!.id);
     expect(updated?.status).toBe('dismissed');
+  });
+
+  it('purges stale missing GEMINI_API_KEY failures once vision succeeds and clears timeline', async () => {
+    const db = getDb();
+    await db.agent_events.bulkAdd([
+      {
+        id: 'evt-stale-1',
+        workflowId: 'wf-old-1',
+        agentId: 'vision_agent',
+        agentName: 'Vision Intelligence Agent',
+        agentPurpose: 'Inspect photo',
+        poweredBy: 'Google Gemini API',
+        taskSummary: 'Analyze photo',
+        status: 'Failed',
+        startedAt: '2026-12-09T10:00:00.000Z',
+        completedAt: '2026-12-09T10:00:01.600Z',
+        durationMs: 1600,
+        sanitizedOutputSummary: 'Gemini AI is not configured on this server (missing GEMINI_API_KEY).',
+      },
+      {
+        id: 'evt-ok-2',
+        workflowId: 'wf-new-2',
+        agentId: 'vision_agent',
+        agentName: 'Vision Intelligence Agent',
+        agentPurpose: 'Inspect photo',
+        poweredBy: 'Google Gemini API',
+        taskSummary: 'Analyze photo',
+        status: 'Completed',
+        startedAt: '2026-12-09T10:05:00.000Z',
+        completedAt: '2026-12-09T10:05:02.000Z',
+        durationMs: 2000,
+        sanitizedOutputSummary: 'Detected "smartphone 3D CAD model".',
+      },
+    ]);
+
+    const clean = await purgeStaleUnconfiguredAgentEvents();
+    expect(clean.map((e) => e.id)).toEqual(['evt-ok-2']);
+
+    await clearAgentTimelineEvents();
+    expect(await db.agent_events.toArray()).toHaveLength(0);
   });
 });

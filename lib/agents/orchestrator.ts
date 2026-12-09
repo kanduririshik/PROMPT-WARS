@@ -9,6 +9,7 @@ import {
   getDb,
   getPortalParticipantId,
   isQuotaExceededError,
+  isStaleUnconfiguredAgentEvent,
 } from '@/lib/storage/db';
 import { blobToBase64 } from '@/lib/storage/image-processor';
 import { broadcastDrishtiEvent } from '@/lib/sync/cross-tab';
@@ -117,6 +118,17 @@ async function startAgentEvent(
   return event;
 }
 
+async function pruneStaleUnconfiguredErrors(exceptEventId?: string): Promise<void> {
+  const db = getDb();
+  const existing = await db.agent_events.toArray();
+  const staleIds = existing
+    .filter((row) => row.id !== exceptEventId && isStaleUnconfiguredAgentEvent(row))
+    .map((row) => row.id);
+  if (staleIds.length > 0) {
+    await db.agent_events.bulkDelete(staleIds);
+  }
+}
+
 async function finishAgentEvent(
   event: AgentEventRecord,
   status: AgentExecutionStatus,
@@ -173,6 +185,7 @@ export async function runVisionIntelligenceAgent(params: {
           'Completed',
           `Reused cached Gemini vision analysis (${cached.result.item_name ?? 'item'}) from content hash.`
         );
+        await pruneStaleUnconfiguredErrors();
         broadcastDrishtiEvent('AI_ANALYSIS_COMPLETED', workflowId, 'Vision analysis ready (cached)');
         return { analysis: cached.result, cached: true, model: cached.model };
       }
@@ -198,6 +211,9 @@ export async function runVisionIntelligenceAgent(params: {
       if (!res.ok || !json.ok) {
         const msg = json?.error?.message ?? 'Image analysis failed.';
         await finishAgentEvent(evt, 'Failed', msg);
+        if (/missing GEMINI_API_KEY|not configured on this server/i.test(msg)) {
+          await pruneStaleUnconfiguredErrors(evt.id);
+        }
         broadcastDrishtiEvent('AI_ANALYSIS_FAILED', workflowId, msg);
         throw new Error(msg);
       }
@@ -223,6 +239,7 @@ export async function runVisionIntelligenceAgent(params: {
         analysis.multiple_items_detected || !analysis.item_detected ? 'Requires Review' : 'Completed',
         summary
       );
+      await pruneStaleUnconfiguredErrors();
       broadcastDrishtiEvent('AI_ANALYSIS_COMPLETED', workflowId, summary);
 
       return { analysis, cached: false, model };

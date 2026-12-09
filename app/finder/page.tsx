@@ -20,7 +20,7 @@ import {
   processFinderClaimDecisionWorkflow,
   rescanReportMatchesWorkflow,
 } from '@/lib/agents/orchestrator';
-import { getDb } from '@/lib/storage/db';
+import { getDb, purgeStaleUnconfiguredAgentEvents } from '@/lib/storage/db';
 import {
   clearTabSession,
   getTabSession,
@@ -70,14 +70,14 @@ function FinderPortalInner() {
 
   const refreshFinderData = useCallback(async () => {
     const db = getDb();
-    const [allReports, allMatches, allClaims, allRecoveries, allNotifs, allEvents] =
+    const [allReports, allMatches, allClaims, allRecoveries, allNotifs, cleanEvents] =
       await Promise.all([
         db.reports.toArray(),
         db.matches.toArray(),
         db.claims.toArray(),
         db.recovery_records.toArray(),
         db.notifications.toArray(),
-        db.agent_events.toArray(),
+        purgeStaleUnconfiguredAgentEvents(),
       ]);
 
     const foundRows = allReports
@@ -109,9 +109,7 @@ function FinderPortalInner() {
         .filter((n) => n.recipientPortal === 'finder')
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     );
-    setAgentEvents(
-      allEvents.sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-    );
+    setAgentEvents(cleanEvents);
   }, []);
 
   useEffect(() => {

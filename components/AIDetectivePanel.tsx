@@ -11,9 +11,15 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import { StoredImagePreview } from './StoredImagePreview';
+import {
+  clearAgentTimelineEvents,
+  isStaleUnconfiguredAgentEvent,
+} from '@/lib/storage/db';
+import { broadcastDrishtiEvent } from '@/lib/sync/cross-tab';
 import type {
   AgentEventRecord,
   DetectiveStepState,
@@ -64,6 +70,24 @@ export function AIDetectivePanel({
       : snapshot.step;
 
   const currentIdx = DETECTIVE_PIPELINE.indexOf(effectiveStep);
+
+  const hasSuccessfulVision = agentEvents.some(
+    (evt) =>
+      evt.agentId === 'vision_agent' &&
+      (evt.status === 'Completed' || evt.status === 'Requires Review')
+  );
+  const visibleEvents = hasSuccessfulVision
+    ? agentEvents.filter((evt) => !isStaleUnconfiguredAgentEvent(evt))
+    : agentEvents;
+
+  const handleClearTimeline = async () => {
+    await clearAgentTimelineEvents();
+    broadcastDrishtiEvent(
+      'AI_ANALYSIS_COMPLETED',
+      'timeline-cleared',
+      'Cleared agent timeline'
+    );
+  };
 
   return (
     <section
@@ -401,13 +425,25 @@ export function AIDetectivePanel({
       )}
 
       {/* Actual Persisted Agent Execution Timeline */}
-      {agentEvents.length > 0 && (
+      {visibleEvents.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-[#111111]">
-            Agent Collaboration Timeline
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[#111111]">
+              Agent Collaboration Timeline
+            </h3>
+            <button
+              type="button"
+              onClick={() => {
+                void handleClearTimeline();
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-[#111111]/20 bg-white px-2.5 py-1 text-[11px] font-medium text-[#111111] hover:bg-[#F3EEE3]"
+            >
+              <Trash2 className="h-3 w-3" aria-hidden={true} />
+              Clear Log
+            </button>
+          </div>
           <ul className="divide-y divide-[#E2DACB] rounded-2xl border border-[#D8CFC0] bg-white">
-            {agentEvents.slice(0, 8).map((evt) => (
+            {visibleEvents.slice(0, 8).map((evt) => (
               <li
                 key={evt.id}
                 className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"

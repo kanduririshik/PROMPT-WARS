@@ -22,7 +22,7 @@ import {
   sendCaughtItemMessageToOwnerWorkflow,
 } from '@/lib/agents/orchestrator';
 import { haversineDistanceMeters } from '@/lib/matching/engine';
-import { getDb } from '@/lib/storage/db';
+import { getDb, purgeStaleUnconfiguredAgentEvents } from '@/lib/storage/db';
 import { getTabSession, quickLoginForPortal } from '@/lib/storage/session';
 import { subscribeCrossTabEvents } from '@/lib/sync/cross-tab';
 import type {
@@ -75,11 +75,11 @@ function AnalysisContent() {
     }
 
     const db = getDb();
-    const [targetReport, allReports, allMatches, allEvents] = await Promise.all([
+    const [targetReport, allReports, allMatches, cleanEvents] = await Promise.all([
       db.reports.get(reportId),
       db.reports.toArray(),
       db.matches.toArray(),
-      db.agent_events.toArray(),
+      purgeStaleUnconfiguredAgentEvents(),
     ]);
 
     if (!targetReport) {
@@ -157,7 +157,7 @@ function AnalysisContent() {
     setReport(targetReport);
     setMatchedPairs(pairs);
     setSnapshot(loadedSnapshot);
-    setAgentEvents(allEvents.sort((a, b) => b.startedAt.localeCompare(a.startedAt)));
+    setAgentEvents(cleanEvents);
     setCustomMessage((prev) =>
       prev ||
       `Your item (${targetReport.itemName}) has been caught/found at ${targetReport.location}! Open your Owner Portal to verify ownership.`

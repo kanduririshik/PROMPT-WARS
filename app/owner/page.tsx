@@ -28,7 +28,7 @@ import {
   submitVerificationAnswersWorkflow,
 } from '@/lib/agents/orchestrator';
 import { rankMatches } from '@/lib/matching/engine';
-import { getDb } from '@/lib/storage/db';
+import { getDb, purgeStaleUnconfiguredAgentEvents } from '@/lib/storage/db';
 import {
   clearTabSession,
   getTabSession,
@@ -79,14 +79,14 @@ function OwnerPortalInner() {
 
   const refreshOwnerData = useCallback(async () => {
     const db = getDb();
-    const [allReports, allMatches, allClaims, allRecoveries, allNotifs, allEvents] =
+    const [allReports, allMatches, allClaims, allRecoveries, allNotifs, cleanEvents] =
       await Promise.all([
         db.reports.toArray(),
         db.matches.toArray(),
         db.claims.toArray(),
         db.recovery_records.toArray(),
         db.notifications.toArray(),
-        db.agent_events.toArray(),
+        purgeStaleUnconfiguredAgentEvents(),
       ]);
 
     const lostRows = allReports
@@ -120,9 +120,7 @@ function OwnerPortalInner() {
         .filter((n) => n.recipientPortal === 'owner')
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     );
-    setAgentEvents(
-      allEvents.sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-    );
+    setAgentEvents(cleanEvents);
   }, []);
 
   useEffect(() => {
