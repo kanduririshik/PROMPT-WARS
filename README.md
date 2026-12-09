@@ -1,55 +1,43 @@
 # Drishti — The Vision and Intelligence
 
-**Tagline:** *See Beyond. Find What Matters.*  
-**Competition:** PromptWars x NIAT Aurora University — *Problem Statement 1: The Lost & Found Detective*
+> **See Beyond. Find What Matters.**  
+> *PromptWars x NIAT Aurora University — Problem Statement 1: The Lost & Found Detective*
 
-Drishti is a lightweight, full-stack AI-powered Lost & Found platform featuring **two independent demonstration portals** (`User 1` Lost Item Owner & `User 2` Found Item Reporter) synchronized in real time across browser tabs using `BroadcastChannel` and shared IndexedDB (`DrishtiDB`), powered by the official Google Gen AI SDK (`@google/genai`).
-
----
-
-## Core Architecture
-
-- **Two-Portal Entry & Independent Tab Sessions (`/`)**:
-  - **User 1 Portal (`/owner` — *Find My Lost Item*)**: Demo account `user1` / `demo123` stored per-tab in `SessionStorage`.
-  - **User 2 Portal (`/finder` — *Report a Found Item*)**: Demo account `user2` / `demo123` stored per-tab in `SessionStorage`.
-  - Includes one-click **Quick Demo Login** and **Open Both Demo Portals** to test both participants side-by-side in separate tabs of the same browser.
-- **Same-Browser Cross-Tab Synchronization (`BroadcastChannel` + `DrishtiDB`)**:
-  - Submitting a matching found report in User 2 triggers automatic one-to-many candidate matching, persists the match and notification in `DrishtiDB`, and immediately notifies User 1 in the other tab **without manual page refresh** (with `focus`/`visibilitychange` fallback).
-- **Genuine Gemini Multimodal Intelligence (`gemini-3.5-flash-lite`)**:
-  - `POST /api/analyze-image`: Extracts observable item traits (`item_name`, `category`, `brand`, `colors`, `material`, `shape`, `distinctive_features`, `visible_damage`, `description`, `uncertainties`) from arbitrary unseen photos, with SHA-256 content-hash caching.
-  - `POST /api/compare-images`: Bounded direct side-by-side comparison (up to 3 top candidates per submission).
-  - `POST /api/generate-questions` & `POST /api/verify-ownership`: Generates 1–3 non-leading verification questions from User 2's private distinguishing evidence without exposing answers, and assesses User 1's responses semantically (`supported` / `unsupported` / `inconclusive`).
-- **6 Collaborating Agent Modules**:
-  - `Vision Intelligence Agent` (Gemini), `Context Intelligence Agent` (Deterministic + Haversine GPS distance), `Matching Detective Agent` (Hybrid), `Notification Agent` (Event-driven), `Ownership Verification Agent` (Gemini), and `Recovery Coordination Agent` (Deterministic state machine + 6-character confirmation code + dual handover confirmation).
-- **Live Camera, GPS Location & Interactive OpenStreetMap**:
-  - User-initiated `navigator.mediaDevices.getUserMedia` camera capture (with rear camera preference, retake, confirm, and upload fallback) and `navigator.geolocation.getCurrentPosition` GPS capture with interactive Leaflet OpenStreetMap previews and `Open Directions` links.
+Drishti is a lightweight, full-stack Next.js App Router prototype that connects **Lost Item Owners (User 1)** and **Found Item Reporters (User 2)** using Google Gemini multimodal vision, explainable multi-signal matching, non-leading ownership verification, live cross-tab notifications, and dual-confirmed item recovery.
 
 ---
 
-## Honest Prototype Limitations
-
-- **Same-Browser Scope**: `DrishtiDB` (IndexedDB) and `BroadcastChannel` synchronize only within the same browser profile and origin. Separate devices or separate browser profiles do not sync without a shared backend database.
-- **Demo Authentication**: Public credentials (`user1` / `user2`, password `demo123`) isolate tab sessions via `SessionStorage` for hackathon evaluation and do not provide production security or server-side identity isolation.
-- **Local Handover Code**: The 6-character confirmation code coordinates dual confirmation in the demo and is not production cryptographic verification.
-- **Local Notifications**: All alerts are in-app IndexedDB + `BroadcastChannel` notifications (no SMS, email, or external push).
+## Key Capabilities
+- **Two-Stage Editorial Landing Page (`/`)**: Smooth animated [`DrishtiLogo`](components/DrishtiLogo.tsx) welcome screen transitioning on Login into the **User 1 Portal** (`/owner`, demo `user1` / `demo123`) and **User 2 Portal** (`/finder`, demo `user2` / `demo123`) chooser, plus a bouncing **Drishti AI Assistant** chatbot (`/api/chat`).
+- **Gemini Multimodal Vision (`POST /api/analyze-image`, `POST /api/compare-images`)**: Analyzes previously unseen uploaded or camera-captured photographs dynamically (`gemini-3.5-flash-lite`), caches SHA-256 content hashes with schema versioning & concurrent request deduplication, and supports automatic multi-key failover (`GEMINI_API_KEY` + `GEMINI_BACKUP_API_KEYS`).
+- **Fresh AI Analysis & Live OpenStreetMap (`/analysis`)**: Displays a 7-step real agent execution trace, **side-by-side uploaded photo comparison verdicts** (*Same Product Match* vs *Possible Match* vs *Wrong / Different Product*), direct `"Your item is caught / found!"` notifications to User 1, and permission-based live GPS + Nominatim OpenStreetMap pins.
+- **Coordinated Recovery Workflow**: Gemini generates 1–3 non-leading ownership questions from private finder evidence without leaking answers (`POST /api/generate-questions`), assesses responses (`POST /api/verify-ownership`), and enforces CSPRNG 6-character handover codes with 24-hour expiration and dual-portal confirmation.
+- **Same-Browser Two-Tab Sync**: Stores reports and binary image blobs locally in `DrishtiDB` (`IndexedDB` via `Dexie.js`) and synchronizes updates across tabs in real time via `BroadcastChannel` (`SessionStorage` per tab).
 
 ---
 
-## Quick Start
+## Technology Stack
+- **Frontend:** Next.js 16.5.1 (App Router), React 19, TypeScript (strict), Tailwind CSS v4, `Newsreader` editorial serif typography (`#F3EEE3` / `#111111`), `lucide-react`, `leaflet` (OpenStreetMap)
+- **Backend & AI:** Next.js Node.js API Route Handlers (`/api/analyze-image`, `/api/compare-images`, `/api/generate-questions`, `/api/verify-ownership`, `/api/chat`, `/api/health`), `@google/genai`, `zod`
+- **Storage & Sync:** `Dexie.js` (`IndexedDB`), `BroadcastChannel`, `SessionStorage`
+- **Testing & Quality:** Vitest + v8 Coverage, Playwright, `@axe-core/playwright`, ESLint 9, TypeScript `tsc --noEmit`
 
-```bash
-npm install
-# Configure GEMINI_API_KEY and GEMINI_MODEL=gemini-3.5-flash-lite in .env.local
-npm run dev
-```
+---
 
-### Verification Commands
+## Security & Prototype Limitations (Honest Disclosure)
+- **Server-Side API Keys:** Gemini credentials stay strictly in server environment variables (`GEMINI_API_KEY`, `GEMINI_BACKUP_API_KEYS`) and are never exposed in client bundles (`0` client bundle leaks verified).
+- **Same-Browser Scope:** Because Drishti uses browser-local IndexedDB (`DrishtiDB`) without an external cloud database, reports, photos, and notifications sync across tabs **within the same browser profile and website origin** rather than across separate devices.
+- **Demo Credentials Boundary:** `user1` / `user2` (`demo123`) simulate participant workflows in `SessionStorage` and do not constitute production identity authentication; local IndexedDB data remains inspectable by the device owner.
+- **Rate Limiting Boundary:** Built-in sliding-window rate limiting runs per server instance alongside CSP, Same-Origin checks, HTTP `405`/`415`/`413` enforcement, magic-byte validation, and binary header dimension bounds (`<= 8192 px`, `<= 25 MP`).
 
-```bash
-npm run lint
-npm run typecheck
-npm run test:coverage
-npm run eval:matching
-npm run build
-npm run test:e2e
-```
+---
+
+## Verification & Documentation
+- [BASELINE_AUDIT.md](BASELINE_AUDIT.md) — Phase 0 technical audit & rollback checkpoint
+- [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — Security controls, header audit, & architectural boundaries
+- [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) — Caching, image compression, & latency measurements
+- [MATCHING_EVALUATION.md](MATCHING_EVALUATION.md) — 50-case controlled evaluation (`Precision=1.0, Recall=1.0, F1=1.0` on 42 non-ambiguous cases; 8 ambiguous separated)
+- [TEST_REPORT.md](TEST_REPORT.md) — 42/42 Vitest + 4/4 Playwright + `axe-core` WCAG 2.2 AA results
+- [WEBSITE_VERIFICATION.md](WEBSITE_VERIFICATION.md) — 5-viewport UI & keyboard inspection results
+- [SCORING_CHECKLIST.md](SCORING_CHECKLIST.md) — Full 7-parameter evidence matrix
+- [DEPLOYMENT.md](DEPLOYMENT.md) — Local & Vercel setup steps

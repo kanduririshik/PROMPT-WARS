@@ -15,8 +15,11 @@ import { createNotificationIfUnique } from '@/lib/workflows/notifications';
 import {
   assertValidStatusTransition,
   buildSafeHandoverInstructions,
+  computeHandoverCodeExpiryIso,
   generateDemoConfirmationCode,
   hasConflictingAcceptedClaim,
+  isHandoverCodeExpired,
+  MAX_HANDOVER_CODE_ATTEMPTS,
 } from '@/lib/workflows/recovery-machine';
 import type {
   AgentEventRecord,
@@ -42,6 +45,13 @@ import type {
 } from '@/types/drishti';
 
 const MAX_DIRECT_IMAGE_COMPARISONS_PER_SUBMISSION = 3;
+const VISION_CACHE_SCHEMA_VERSION = 'v2';
+const STALE_WORKFLOW_LOCK_MS = 45_000;
+
+const inFlightVisionRequests = new Map<
+  string,
+  Promise<{ analysis: GeminiVisionResult; cached: boolean; model: string }>
+>();
 
 const AGENT_META: Record<
   AgentIdentifier,
@@ -131,90 +141,111 @@ export async function runVisionIntelligenceAgent(params: {
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
   onStep?: (step: DetectiveStepState) => void;
 }): Promise<{ analysis: GeminiVisionResult; cached: boolean; model: string }> {
-  const db = getDb();
-  const workflowId = `wf-vision-${params.imageHash.slice(0, 10)}`;
-  params.onStep?.('Analysing image');
-  broadcastDrishtiEvent('AI_ANALYSIS_STARTED', workflowId, 'Analyzing item photograph');
+  const existingInFlight = inFlightVisionRequests.get(params.imageHash);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
 
-  const evt = await startAgentEvent(
-    workflowId,
-    'vision_agent',
-    'Inspect uploaded or captured photograph and extract structured visual attributes'
-  );
+  const runPromise = (async (): Promise<{
+    analysis: GeminiVisionResult;
+    cached: boolean;
+    model: string;
+  }> => {
+    const db = getDb();
+    const workflowId = `wf-vision-${params.imageHash.slice(0, 10)}`;
+    params.onStep?.('Analysing image');
+    broadcastDrishtiEvent('AI_ANALYSIS_STARTED', workflowId, 'Analyzing item photograph');
 
-  try {
-    const cached = await db.image_analysis.get(params.imageHash);
-    if (cached) {
+    const evt = await startAgentEvent(
+      workflowId,
+      'vision_agent',
+      'Inspect uploaded or captured photograph and extract structured visual attributes'
+    );
+
+    try {
+      const cached = await db.image_analysis.get(params.imageHash);
+      const cacheVersionMatches =
+        cached && (!cached.schemaVersion || cached.schemaVersion === VISION_CACHE_SCHEMA_VERSION);
+      if (cached && cacheVersionMatches) {
+        params.onStep?.('Extracting visual characteristics');
+        await finishAgentEvent(
+          evt,
+          'Completed',
+          `Reused cached Gemini vision analysis (${cached.result.item_name ?? 'item'}) from content hash.`
+        );
+        broadcastDrishtiEvent('AI_ANALYSIS_COMPLETED', workflowId, 'Vision analysis ready (cached)');
+        return { analysis: cached.result, cached: true, model: cached.model };
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 55_000);
+      let res: Response;
+      try {
+        res = await fetch('/api/analyze-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64: params.imageBase64,
+            mimeType: params.mimeType,
+          }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json?.error?.message ?? 'Image analysis failed.';
+        await finishAgentEvent(evt, 'Failed', msg);
+        broadcastDrishtiEvent('AI_ANALYSIS_FAILED', workflowId, msg);
+        throw new Error(msg);
+      }
+
       params.onStep?.('Extracting visual characteristics');
+      const analysis = json.data.analysis as GeminiVisionResult;
+      const model = String(json.data.model ?? 'gemini-3.5-flash-lite');
+
+      await db.image_analysis.put({
+        imageHash: params.imageHash,
+        result: analysis,
+        model,
+        schemaVersion: VISION_CACHE_SCHEMA_VERSION,
+        analyzedAt: new Date().toISOString(),
+      });
+
+      const summary = analysis.item_detected
+        ? `Detected "${analysis.item_name ?? 'item'}" (${analysis.category ?? 'uncategorized'}); colors: ${analysis.colors.join(', ') || 'unclear'}.`
+        : 'No single clear item detected in photograph; manual details requested.';
+
       await finishAgentEvent(
         evt,
-        'Completed',
-        `Reused cached Gemini vision analysis (${cached.result.item_name ?? 'item'}) from content hash.`
+        analysis.multiple_items_detected || !analysis.item_detected ? 'Requires Review' : 'Completed',
+        summary
       );
-      broadcastDrishtiEvent('AI_ANALYSIS_COMPLETED', workflowId, 'Vision analysis ready (cached)');
-      return { analysis: cached.result, cached: true, model: cached.model };
+      broadcastDrishtiEvent('AI_ANALYSIS_COMPLETED', workflowId, summary);
+
+      return { analysis, cached: false, model };
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : 'Vision analysis failed.';
+      const message =
+        err instanceof Error && err.name === 'AbortError'
+          ? 'Image analysis request timed out. Your photo is preserved—please retry.'
+          : rawMsg;
+      const existing = await db.agent_events.get(evt.id);
+      if (existing?.status === 'Running') {
+        await finishAgentEvent(evt, 'Failed', message);
+      }
+      broadcastDrishtiEvent('AI_ANALYSIS_FAILED', workflowId, message);
+      throw new Error(message);
     }
+  })();
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 55_000);
-    let res: Response;
-    try {
-      res = await fetch('/api/analyze-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: params.imageBase64,
-          mimeType: params.mimeType,
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-
-    const json = await res.json();
-    if (!res.ok || !json.ok) {
-      const msg = json?.error?.message ?? 'Image analysis failed.';
-      await finishAgentEvent(evt, 'Failed', msg);
-      broadcastDrishtiEvent('AI_ANALYSIS_FAILED', workflowId, msg);
-      throw new Error(msg);
-    }
-
-    params.onStep?.('Extracting visual characteristics');
-    const analysis = json.data.analysis as GeminiVisionResult;
-    const model = String(json.data.model ?? 'gemini-3.5-flash');
-
-    await db.image_analysis.put({
-      imageHash: params.imageHash,
-      result: analysis,
-      model,
-      analyzedAt: new Date().toISOString(),
-    });
-
-    const summary = analysis.item_detected
-      ? `Detected "${analysis.item_name ?? 'item'}" (${analysis.category ?? 'uncategorized'}); colors: ${analysis.colors.join(', ') || 'unclear'}.`
-      : 'No single clear item detected in photograph; manual details requested.';
-
-    await finishAgentEvent(
-      evt,
-      analysis.multiple_items_detected || !analysis.item_detected ? 'Requires Review' : 'Completed',
-      summary
-    );
-    broadcastDrishtiEvent('AI_ANALYSIS_COMPLETED', workflowId, summary);
-
-    return { analysis, cached: false, model };
-  } catch (err) {
-    const rawMsg = err instanceof Error ? err.message : 'Vision analysis failed.';
-    const message =
-      err instanceof Error && err.name === 'AbortError'
-        ? 'Image analysis request timed out. Your photo is preserved—please retry.'
-        : rawMsg;
-    const existing = await db.agent_events.get(evt.id);
-    if (existing?.status === 'Running') {
-      await finishAgentEvent(evt, 'Failed', message);
-    }
-    broadcastDrishtiEvent('AI_ANALYSIS_FAILED', workflowId, message);
-    throw new Error(message);
+  inFlightVisionRequests.set(params.imageHash, runPromise);
+  try {
+    return await runPromise;
+  } finally {
+    inFlightVisionRequests.delete(params.imageHash);
   }
 }
 
@@ -487,12 +518,23 @@ async function executeOneToManyMatching(
   const workflowId = `wf-match-${triggerReport.id.slice(0, 10)}`;
   const startedAt = new Date().toISOString();
 
-  // Atomic tab lock so two tabs never run matching twice on the same trigger report
-  const lockId = `lock-${crypto.randomUUID()}`;
+  // Atomic tab lock with stale-lock recovery so concurrent tabs never duplicate work
+  const nowMs = Date.now();
+  const lockId = `lock-${nowMs}-${crypto.randomUUID()}`;
   let acquired = false;
   await db.transaction('rw', db.reports, async () => {
     const fresh = await db.reports.get(triggerReport.id);
-    if (fresh && !fresh.matchLockKey) {
+    if (!fresh) return;
+    const existingLock = fresh.matchLockKey;
+    let isStale = !existingLock;
+    if (existingLock?.startsWith('lock-')) {
+      const tsStr = existingLock.split('-')[1];
+      const lockTs = tsStr ? Number(tsStr) : Number.NaN;
+      if (!Number.isNaN(lockTs) && nowMs - lockTs > STALE_WORKFLOW_LOCK_MS) {
+        isStale = true;
+      }
+    }
+    if (!existingLock || isStale) {
       await db.reports.update(triggerReport.id, { matchLockKey: lockId });
       acquired = true;
     }
@@ -774,6 +816,13 @@ async function executeOneToManyMatching(
       durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(startedAt)),
     });
     throw err;
+  } finally {
+    await db.transaction('rw', db.reports, async () => {
+      const fresh = await db.reports.get(triggerReport.id);
+      if (fresh?.matchLockKey === lockId) {
+        await db.reports.update(triggerReport.id, { matchLockKey: null });
+      }
+    });
   }
 }
 
@@ -1101,6 +1150,9 @@ export async function processFinderClaimDecisionWorkflow(params: {
           handoverCoordinates: chosenCoords,
           handoverLocationConfirmed: true,
           confirmationCode,
+          handoverCodeExpiresAt: computeHandoverCodeExpiryIso(),
+          codeAttemptCount: 0,
+          maxCodeAttempts: MAX_HANDOVER_CODE_ATTEMPTS,
           ownerConfirmed: false,
           finderConfirmed: false,
           reviewerNotes: params.reason.trim(),
@@ -1195,9 +1247,27 @@ export async function confirmPortalHandoverWorkflow(params: {
     throw new Error('This item is already marked Recovered.');
   }
 
+  if (isHandoverCodeExpired(rec.handoverCodeExpiresAt)) {
+    throw new Error(
+      'This demonstration handover confirmation code has expired. Ask User 2 to review and reissue handover.'
+    );
+  }
+
+  const maxCodeAttempts = rec.maxCodeAttempts ?? MAX_HANDOVER_CODE_ATTEMPTS;
+  const currentAttempts = rec.codeAttemptCount ?? 0;
+  if (currentAttempts >= maxCodeAttempts) {
+    throw new Error(
+      'Maximum handover confirmation attempts reached for this record.'
+    );
+  }
+
   if (
     params.enteredCode.trim().toUpperCase() !== rec.confirmationCode.toUpperCase()
   ) {
+    await db.recovery_records.update(rec.id, {
+      codeAttemptCount: currentAttempts + 1,
+      updatedAt: new Date().toISOString(),
+    });
     throw new Error(
       'Confirmation code does not match. Please verify the 6-character demonstration handover code.'
     );

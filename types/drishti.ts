@@ -74,6 +74,7 @@ export interface ImageAnalysisCacheRecord {
   imageHash: string;
   result: GeminiVisionResult;
   model: string;
+  schemaVersion?: string;
   analyzedAt: string;
 }
 
@@ -248,6 +249,9 @@ export interface RecoveryRecord {
   handoverCoordinates: GeoCoordinates | null;
   handoverLocationConfirmed: boolean;
   confirmationCode: string;
+  handoverCodeExpiresAt?: string;
+  codeAttemptCount?: number;
+  maxCodeAttempts?: number;
   ownerConfirmed: boolean;
   finderConfirmed: boolean;
   reviewerNotes: string | null;

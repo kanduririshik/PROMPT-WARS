@@ -46,7 +46,7 @@ export function evaluateMatchingDataset() {
       fp++;
       nonAmbiguousFailures.push({
         id: item.id,
-        expected: true,
+        expected: false,
         predicted: true,
         score: res.match_score,
         classification: res.classification,

@@ -1,20 +1,18 @@
-# Drishti — Website Verification & Visual Inspection Report
+# Drishti — Website Quality & Accessibility Verification
 
-Inspected the rendered production build (`next start`) across `/`, `/owner`, and `/finder` using Playwright Chromium, `axe-core`, and direct screenshot inspection.
-
----
-
-## 1. Visual & UX Verification (White & Emerald Green Theme)
-
-- **Landing Page (`/`):** Crisp White & Emerald Green cards with `DRISHTI` vector logo, *The Vision and Intelligence — See Beyond. Find What Matters.*, public demo credentials (`user1`/`demo123`, `user2`/`demo123`), 1-click Quick Demo Login, **Open Both Demo Portals**, Reset Demo Data, and concise How to Test guide. Zero generic analytics dashboard clutter.
-- **User 1 Portal (`/owner`):** Clean lost-item form, live camera + upload + GPS/Leaflet map, honest `"Searching for your item..."` state, automatic cross-tab `"Potential Match Found!"` toast & card without refresh, side-by-side Lost/Found photos, verification questions, and dual handover confirmation.
-- **User 2 Portal (`/finder`):** Live camera + upload + GPS/Leaflet map, private distinguishing evidence, live **Drishti AI Detective** 7-step progress bar + agent collaboration timeline with actual durations (`ms`), incoming claim review, random 6-character confirmation code, and handover confirmation.
-- **Responsive Viewports (`390×844`, `1366×768`, `1920×1080`):** Zero horizontal overflow and clean mobile stacking.
+**Target URL Tested:** `http://localhost:3000` (Next.js 16.5.1 Production Server `next start`)  
+**Design Theme:** Warm Parchment `#F3EEE3` + Obsidian `#111111` + Anthropic Editorial Serif (`Newsreader`)
 
 ---
 
-## 2. Defects Found & Fixed During Inspection
+## Live Browser Inspection Checklist (`npx playwright test --reporter=list`)
 
-1. **WCAG 2.1 `label-content-name-mismatch` (Fixed):** Updated notification badge `aria-label` in `components/PortalShell.tsx` to start with `${unreadCount} unread portal notifications` so accessible name matches visible count. Re-ran `axe-core` across `/`, `/owner`, `/finder`: **0 violations**.
-2. **Gemini Free-Tier Quota & Latency (Fixed):** Verified `gemini-3.5-flash-lite` responds in ~3.3s–6.3s with accurate structured JSON and avoids the 20 req/day quota limit observed on `gemini-3.6-flash`.
-3. **Detective Photo Refresh & Sync Badge (Fixed):** Updated `StoredImagePreview.tsx` to refresh via `refreshKey` / `subscribeCrossTabEvents` once `db.images` persists, and updated `AIDetectivePanel.tsx` badge when a cross-tab match resolves.
+| Surface / Flow | Inspected Behavior | Result |
+|---|---|---|
+| `/` Landing Hero (Stage 1) | Animated [`DrishtiLogo`](components/DrishtiLogo.tsx) (float, ring pulse, scan sweep), capability pills, `Login & Choose Portal`, `Open Both Demo Portals`, bouncing bottom-right [`FloatingChatbot`](components/FloatingChatbot.tsx) (`POST /api/chat`) | Verified (`0` console errors, `0` axe WCAG 2.2 AA violations) |
+| `/` Portal Chooser (Stage 2) | Clicking `Login & Choose Portal` reveals *"Which Portal Would You Like to Log In To?"* with User 1 (`user1` / `demo123`) & User 2 (`user2` / `demo123`) cards, Quick Sign In, Open in New Tab | Verified (`0` axe violations, tab-isolated `SessionStorage`) |
+| `/owner` (User 1 Portal) | Photograph upload + drag/drop + live integrated camera preference + `Detect Live Location` / `Live GPS Track` + `Pin on OpenStreetMap` + Web Speech voice dictation + instant cross-tab notification (`"Your item is caught / found!"`) + non-leading Gemini verification form + 6-char CSPRNG handover confirmation | Verified end-to-end across tabs without manual refresh |
+| `/finder` (User 2 Portal) | Capture/upload found photograph, private distinguishing evidence, automatic redirect to `/analysis` on submit, claim review (`Accept Claim & Generate Handover Code` / reject), dual confirmation completion | Verified end-to-end |
+| `/analysis` (Fresh AI Detective View) | 7-step real agent trace, Gemini detected attributes, **Side-by-Side Product Comparison Verdict** (`Submitted Photo (This Portal)` + `Compared Photo`), `Agent Collaboration Timeline`, direct User 1 alert sender, live OpenStreetMap | Verified for both Same Product (`96%`) & Wrong/Different Product (`0%`) |
+| Responsive Viewports (`5`) | `320x720`, `390x844`, `768x1024`, `1366x768`, `1920x1080` across `/`, `/owner`, `/finder`, `/analysis` | Verified (`scrollWidth <= innerWidth + 2` — zero horizontal overflow) |
+| Keyboard & Accessibility | Skip-to-content link focused on first `Tab`; dialog roles, labeled inputs, icons + text on status pills, reduced-motion media rule, live region announcements | Verified (`0` critical/serious `axe-core` WCAG 2.2 AA violations; note: Lighthouse CLI and screen-reader audio testing were not executed) |

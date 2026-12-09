@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import {
-  GeminiServiceError,
-  generateStructuredGeminiJson,
-} from '@/lib/ai/gemini-client';
+  handleGeminiRouteError,
+  methodNotAllowedResponse,
+  validateSecuredJsonPost,
+} from '@/lib/ai/api-security';
+import { generateStructuredGeminiJson } from '@/lib/ai/gemini-client';
 import {
   VERIFY_OWNERSHIP_RESPONSE_SCHEMA,
   VERIFY_OWNERSHIP_SYSTEM_INSTRUCTION,
   wrapUntrustedInput,
 } from '@/lib/ai/prompts';
-import { checkRateLimit, getClientIdentifier } from '@/lib/ai/rate-limit';
 import {
   OwnershipAssessmentResultSchema,
   VerifyOwnershipRequestSchema,
@@ -16,54 +17,31 @@ import {
 
 export const runtime = 'nodejs';
 
+export async function GET() {
+  return methodNotAllowedResponse();
+}
+
+export async function PUT() {
+  return methodNotAllowedResponse();
+}
+
+export async function DELETE() {
+  return methodNotAllowedResponse();
+}
+
 export async function POST(request: Request) {
-  const clientKey = `verify:${getClientIdentifier(request)}`;
-  const rate = checkRateLimit(clientKey, 25, 60_000);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: 'RATE_LIMITED',
-          message: `Too many ownership verification requests. Please retry after ${rate.retryAfterSeconds} seconds.`,
-        },
-      },
-      {
-        status: 429,
-        headers: { 'Retry-After': String(rate.retryAfterSeconds) },
-      }
-    );
-  }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: { code: 'INVALID_JSON', message: 'Request body must be valid JSON.' },
-      },
-      { status: 400 }
-    );
-  }
-
-  const parsed = VerifyOwnershipRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: 'INVALID_REQUEST',
-          message: 'Please provide valid verification questions and claimant answers.',
-        },
-      },
-      { status: 400 }
-    );
-  }
+  const validated = await validateSecuredJsonPost({
+    request,
+    ratePrefix: 'verify',
+    maxRequestsPerMinute: 25,
+    maxBodyChars: 12_288,
+    schema: VerifyOwnershipRequestSchema,
+    invalidMessage: 'Please provide valid verification questions and claimant answers.',
+  });
+  if (!validated.ok) return validated.response;
 
   try {
-    const qaBlocks = parsed.data.questionsAndAnswers
+    const qaBlocks = validated.data.questionsAndAnswers
       .map(
         (qa, idx) =>
           `Question ${idx + 1}: ${wrapUntrustedInput(`question_${idx + 1}`, qa.question)}\nClaimant Answer ${idx + 1}: ${wrapUntrustedInput(`answer_${idx + 1}`, qa.answer)}`
@@ -72,8 +50,8 @@ export async function POST(request: Request) {
 
     const prompt = [
       'Assess whether the claimant responses align with the private finder evidence. Never leak expected private answers in public_summary. Always require human reviewer confirmation.',
-      wrapUntrustedInput('item_name', parsed.data.itemName),
-      wrapUntrustedInput('private_finder_evidence', parsed.data.privateEvidence),
+      wrapUntrustedInput('item_name', validated.data.itemName),
+      wrapUntrustedInput('private_finder_evidence', validated.data.privateEvidence),
       qaBlocks,
     ].join('\n\n');
 
@@ -85,7 +63,6 @@ export async function POST(request: Request) {
       timeoutMs: 25_000,
     });
 
-    // Enforce safety policy: always require human reviewer confirmation
     const safeAssessment = {
       ...result.data,
       requires_reviewer_assessment: true,
@@ -103,21 +80,9 @@ export async function POST(request: Request) {
       { status: 200 }
     );
   } catch (err) {
-    if (err instanceof GeminiServiceError) {
-      return NextResponse.json(
-        { ok: false, error: { code: err.code, message: err.message } },
-        { status: err.statusCode }
-      );
-    }
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: 'INTERNAL_ERROR',
-          message: 'Unable to verify ownership responses right now.',
-        },
-      },
-      { status: 500 }
+    return handleGeminiRouteError(
+      err,
+      'Unable to verify ownership responses right now.'
     );
   }
 }

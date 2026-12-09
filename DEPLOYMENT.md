@@ -1,55 +1,38 @@
-# Drishti — Vercel Deployment Guide
+# Drishti — Deployment Guide (Vercel)
 
-Drishti is structured as a single full-stack Next.js App Router application (`next` 16.x) with server-side Node.js API route handlers and browser-local IndexedDB persistence (`DrishtiDB`), requiring no external database or local server filesystem writes.
-
----
-
-## 1. Environment Variables Required on Vercel
-
-Configure the following **server-side** environment variables in your Vercel Project Settings (Production & Preview):
-
-| Variable | Required | Value / Notes |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | Yes | Your Google AI Studio API key (`https://aistudio.google.com/apikey`). Never prefix with `NEXT_PUBLIC_`. |
-| `GEMINI_MODEL` | Recommended | `gemini-3.5-flash` (verified supported multimodal model with structured JSON output). |
+## Prerequisites
+- **Node.js:** `20+`
+- **Google Gemini API Key:** Obtain from [Google AI Studio](https://aistudio.google.com/apikey)
+- **Single-Branch Repository:** Clean `main` branch with `package-lock.json` committed (`801.17 KB` tracked source size; `.env.local` excluded)
 
 ---
 
-## 2. Deployment Steps
-
-### Option A: Deploy via GitHub + Vercel Dashboard
-1. Push the single `main` branch of the `drishti` repository to GitHub (ensure `.env.local` is excluded via `.gitignore`).
-2. Import the repository in the Vercel Dashboard.
-3. Keep Framework Preset as **Next.js** (Build Command: `npm run build`).
-4. Add `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash` under **Environment Variables**.
-5. Click **Deploy**.
-
-### Option B: Deploy via Vercel CLI
-```bash
-npx vercel link
-npx vercel env add GEMINI_API_KEY production
-npx vercel env add GEMINI_MODEL production
-npx vercel --prod
-```
-
----
-
-## 3. Payload & Serverless Runtime Notes
-
-- All AI routes (`/api/analyze-image`, `/api/compare-images`, `/api/generate-questions`, `/api/verify-ownership`, `/api/health`) explicitly declare `export const runtime = 'nodejs';`.
-- Client-side compression scales uploaded images to max `1600px` and targets `<= 1 MB`, keeping JSON/base64 payloads safely within Vercel's serverless request limits (`4.5 MB`).
-- Direct image comparison is bounded to a maximum of 3 top pre-filtered candidates per submission.
-- All user-uploaded photographs and reports remain in the visitor's browser IndexedDB (`DrishtiDB`).
+## Local Production Verification (Already Verified on `http://localhost:3000`)
+1. Copy `.env.example` to `.env.local` and configure:
+   - `GEMINI_API_KEY` (required primary key)
+   - `GEMINI_BACKUP_API_KEYS` (optional comma-separated backup keys for automatic quota/credit failover)
+   - `GEMINI_MODEL=gemini-3.5-flash-lite`
+2. Run checks:
+   ```bash
+   npm ci
+   npm run lint
+   npm run typecheck
+   npm run test:coverage
+   npm run eval:matching
+   npm run build
+   npm run start
+   ```
 
 ---
 
-## 4. Post-Deployment Live Verification Checklist
-
-After deploying, open the live Vercel URL in a fresh browser session and verify:
-- [ ] `GET /api/health` returns `{ ok: true, data: { aiConfigured: true } }` without exposing secrets.
-- [ ] Homepage (`/`) and all 10 routes load cleanly with zero console errors.
-- [ ] Uploading a fresh photograph on `/report/lost` triggers genuine Gemini vision analysis.
-- [ ] Submitting a compatible found item on `/report/found` creates a candidate on `/matches` and an alert on `/notifications`.
-- [ ] Completing ownership verification (`/verification`) and simulated reviewer approval (`/recovery`) transitions the case to `Recovered`.
-- [ ] Refreshing the browser retains stored reports and images in `DrishtiDB`.
-- [ ] Layout remains responsive on mobile (`390x844`) and desktop (`1920x1080`).
+## Deploying to Vercel
+1. Push the `main` branch (single branch) to a **public GitHub repository**.
+2. Import the repository into **Vercel** (Framework Preset: **Next.js**).
+3. Under **Project Settings -> Environment Variables**, add:
+   - `GEMINI_API_KEY` = your primary Google AI Studio key
+   - `GEMINI_BACKUP_API_KEYS` = comma-separated backup keys (optional, recommended for judge concurrency)
+   - `GEMINI_MODEL` = `gemini-3.5-flash-lite`
+4. Deploy and wait for the build to complete (`12/12` static/server routes, Node.js runtime on `/api/*`).
+5. Verify the deployed HTTPS URL (not yet tested remotely until your Vercel deploy):
+   - Visit `https://<your-app>.vercel.app/api/health` and confirm `"status": "ready"`, `"aiConfigured": true`, and `"configuredKeyCount"`.
+   - Open both User 1 (`/owner`) and User 2 (`/finder`) in two tabs of the same browser, test uploading fresh photographs, verify `/analysis` side-by-side comparison, camera & live location permissions over HTTPS, ownership Q&A, and dual recovery confirmation.

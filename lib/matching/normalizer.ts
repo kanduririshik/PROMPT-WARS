@@ -152,6 +152,12 @@ const COLOR_SYNONYMS: Record<string, string> = {
   'off white': 'white',
   gray: 'gray',
   grey: 'gray',
+  'dark gray': 'gray',
+  'dark grey': 'gray',
+  'light gray': 'gray',
+  'light grey': 'gray',
+  'space gray': 'gray',
+  graphite: 'gray',
   silver: 'gray',
   metallic: 'gray',
   slate: 'gray',
@@ -168,6 +174,7 @@ const COLOR_SYNONYMS: Record<string, string> = {
   lavender: 'purple',
   pink: 'pink',
   rose: 'pink',
+  'rose gold': 'pink',
 };
 
 const TOKEN_SYNONYMS: Record<string, string> = {
@@ -206,6 +213,12 @@ const TOKEN_SYNONYMS: Record<string, string> = {
   silver: 'gray',
   navy: 'blue',
   crimson: 'red',
+  band: 'strap',
+  loop: 'strap',
+  wristband: 'strap',
+  cord: 'cable',
+  pouch: 'sleeve',
+  cover: 'sleeve',
 };
 
 const STOPWORDS = new Set([

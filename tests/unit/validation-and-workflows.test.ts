@@ -81,7 +81,7 @@ describe('Image validation, security guards & independent tab sessions', () => {
     expect(checkRateLimit(key, 2, 60_000, 3000).allowed).toBe(false);
 
     const req = new Request('http://localhost/api/health', {
-      headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' },
+      headers: { 'x-vercel-forwarded-for': '203.0.113.9, 10.0.0.1' },
     });
     expect(getClientIdentifier(req)).toBe('203.0.113.9');
 

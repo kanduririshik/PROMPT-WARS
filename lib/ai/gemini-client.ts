@@ -22,6 +22,8 @@ export class GeminiServiceError extends Error {
   }
 }
 
+export const PROMPT_SCHEMA_VERSION = 'v2';
+
 const KEY_EXHAUSTION_COOLDOWN_MS = 30 * 60_000;
 const keyCooldownUntil = new Map<number, number>();
 
@@ -187,12 +189,20 @@ export async function generateStructuredGeminiJson<T>({
   timeoutMs = 25_000,
   maxRetries = 1,
   temperature = 0.1,
-}: StructuredGeminiRequest<T>): Promise<{
+  maxOutputTokens = 1024,
+}: StructuredGeminiRequest<T> & { maxOutputTokens?: number }): Promise<{
   data: T;
   model: string;
   durationMs: number;
   keySlotUsed?: number;
 }> {
+  if (typeof window !== 'undefined' && typeof process?.versions?.node !== 'string') {
+    throw new GeminiServiceError(
+      'AI_NOT_CONFIGURED',
+      500,
+      'Gemini API execution is restricted exclusively to server-side handlers.'
+    );
+  }
   const keys = getConfiguredGeminiKeys();
   if (keys.length === 0) {
     throw new GeminiServiceError(
@@ -223,6 +233,7 @@ export async function generateStructuredGeminiJson<T>({
               responseMimeType: 'application/json',
               responseSchema,
               temperature,
+              maxOutputTokens,
             },
           }),
           new Promise<never>((_, reject) =>

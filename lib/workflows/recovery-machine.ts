@@ -53,19 +53,33 @@ export function hasConflictingAcceptedClaim(
   );
 }
 
+export const MAX_HANDOVER_CODE_ATTEMPTS = 5;
+export const HANDOVER_CODE_TTL_MS = 24 * 60 * 60 * 1000;
+
 export function generateDemoConfirmationCode(): string {
+  if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.getRandomValues) {
+    throw new Error('Cryptographically secure randomness is required to issue handover codes.');
+  }
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = new Uint8Array(6);
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < 6; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
+  globalThis.crypto.getRandomValues(bytes);
   return Array.from(bytes)
     .map((b) => alphabet[b % alphabet.length]!)
     .join('');
+}
+
+export function computeHandoverCodeExpiryIso(nowMs: number = Date.now()): string {
+  return new Date(nowMs + HANDOVER_CODE_TTL_MS).toISOString();
+}
+
+export function isHandoverCodeExpired(
+  expiresAtIso: string | undefined,
+  nowMs: number = Date.now()
+): boolean {
+  if (!expiresAtIso) return false;
+  const expiryMs = Date.parse(expiresAtIso);
+  if (Number.isNaN(expiryMs)) return false;
+  return nowMs > expiryMs;
 }
 
 export function buildSafeHandoverInstructions(

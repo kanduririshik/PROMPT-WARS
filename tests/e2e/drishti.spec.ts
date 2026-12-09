@@ -13,7 +13,9 @@ const SCREENSHOT_DIR =
   'C:/Users/RISHIK KANDURI/.gemini/antigravity/brain/2af8d985-ed87-49d9-a917-77344a014893/scratch/two-portal-screenshots';
 
 const VIEWPORTS = [
+  { name: 'small-mobile', width: 320, height: 720 },
   { name: 'mobile', width: 390, height: 844 },
+  { name: 'tablet', width: 768, height: 1024 },
   { name: 'laptop', width: 1366, height: 768 },
   { name: 'desktop', width: 1920, height: 1080 },
 ];
@@ -23,16 +25,30 @@ test.describe('Drishti Two-Portal Cross-Tab E2E & Accessibility Verification', (
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   });
 
-  test('Landing, Owner (/owner), and Finder (/finder) pass WCAG 2.2 AA, zero overflow, and zero console errors', async ({
+  test('Landing, Owner (/owner), and Finder (/finder) pass WCAG 2.2 AA, security headers, 5 viewports, keyboard nav, zero overflow, and zero console errors', async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    const firstResponse = await page.goto('/');
+    expect(firstResponse).not.toBeNull();
+    const secHeaders = firstResponse!.headers();
+    expect(secHeaders['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(secHeaders['x-content-type-options']).toBe('nosniff');
+    expect(secHeaders['x-frame-options']).toBe('DENY');
+    expect(secHeaders['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(secHeaders['permissions-policy']).toContain('camera=(self)');
+
+    // Keyboard-only focus check: Tab reaches skip-link cleanly
+    await page.keyboard.press('Tab');
+    const focusedText = await page.evaluate(() => document.activeElement?.textContent ?? '');
+    expect(focusedText.toLowerCase()).toContain('skip to portal selection');
 
     for (const url of ['/', '/owner?autologin=user1', '/finder?autologin=user2', '/analysis']) {
       await page.goto(url);

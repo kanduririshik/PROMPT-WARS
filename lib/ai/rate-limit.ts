@@ -55,13 +55,31 @@ export function checkRateLimit(
   };
 }
 
+/**
+ * Derives a bounded rate-limiting bucket key without blindly trusting client-spoofed headers.
+ * Prefers platform-populated single-IP headers (x-vercel-forwarded-for, cf-connecting-ip, x-real-ip)
+ * before falling back to host/user-agent locality when running locally or on self-hosted Node.
+ */
 export function getClientIdentifier(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
+  const vercelIp = request.headers.get('x-vercel-forwarded-for');
+  if (vercelIp) {
+    const clean = vercelIp.split(',')[0]?.trim().slice(0, 64);
+    if (clean) return clean;
   }
+
+  const cfIp = request.headers.get('cf-connecting-ip');
+  if (cfIp) {
+    const clean = cfIp.trim().slice(0, 64);
+    if (clean) return clean;
+  }
+
   const realIp = request.headers.get('x-real-ip');
-  if (realIp) return realIp.trim();
-  return 'local-client';
+  if (realIp) {
+    const clean = realIp.trim().slice(0, 64);
+    if (clean) return clean;
+  }
+
+  const host = (request.headers.get('host') ?? 'local').slice(0, 64);
+  const ua = (request.headers.get('user-agent') ?? 'unknown').slice(0, 48);
+  return `local:${host}:${ua}`;
 }
