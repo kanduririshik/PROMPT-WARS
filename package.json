@@ -1,0 +1,47 @@
+{
+  "name": "drishti",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Drishti — The Vision and Intelligence. AI-powered Lost & Found platform using Google Gemini multimodal vision, explainable matching, ownership verification, and multi-agent recovery coordination.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "eval:matching": "npx tsx tests/unit/run-matching-eval.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^3.8.0",
+    "@types/leaflet": "^1.9.23",
+    "dexie": "^4.4.7",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.89.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "axe-core": "^4.14.1",
+    "eslint": "^9.39.2",
+    "eslint-config-next": "^16.5.1",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.0.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,158 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --bg-page: #F3EEE3;
+  --bg-card: #FAF7F0;
+  --bg-surface: #FFFFFF;
+  --text-primary: #111111;
+  --text-secondary: #4A453C;
+  --border-hairline: #D8CFC0;
+  --ink-primary: #111111;
+  --ink-hover: #2A2620;
+}
+
+html,
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-anthropic-serif), Georgia, "Times New Roman", serif;
+  overflow-x: hidden;
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+*:focus-visible {
+  outline: 3px solid #111111;
+  outline-offset: 2px;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes softPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes chatbotBounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes logoFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes ringPulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.16);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.16);
+    opacity: 0;
+  }
+}
+
+@keyframes scanSweep {
+  0%, 100% {
+    transform: translateY(-34px);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(34px);
+    opacity: 0.85;
+  }
+}
+
+@keyframes smoothReveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-slide-up {
+  animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-soft-pulse {
+  animation: softPulse 1.6s ease-in-out infinite;
+}
+
+.animate-chatbot-bounce {
+  animation: chatbotBounce 1.4s ease-in-out infinite;
+}
+
+.animate-chatbot-bounce:hover,
+.animate-chatbot-bounce:focus-visible {
+  animation-play-state: paused;
+}
+
+.animate-logo-float {
+  animation: logoFloat 3.6s ease-in-out infinite;
+}
+
+.animate-ring-pulse {
+  animation: ringPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-scan-sweep {
+  animation: scanSweep 2.6s ease-in-out infinite;
+}
+
+.animate-smooth-stagger-1 {
+  animation: smoothReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+
+.animate-smooth-stagger-2 {
+  animation: smoothReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.animate-smooth-stagger-3 {
+  animation: smoothReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+.animate-smooth-stagger-4 {
+  animation: smoothReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
