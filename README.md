@@ -34,10 +34,12 @@ Drishti is a lightweight, full-stack Next.js App Router prototype that connects 
 
 ## Verification & Documentation
 - [BASELINE_AUDIT.md](BASELINE_AUDIT.md) — Phase 0 technical audit & rollback checkpoint
-- [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — Security controls, header audit, & architectural boundaries
-- [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) — Caching, image compression, & latency measurements
-- [MATCHING_EVALUATION.md](MATCHING_EVALUATION.md) — 50-case controlled evaluation (`Precision=1.0, Recall=1.0, F1=1.0` on 42 non-ambiguous cases; 8 ambiguous separated)
-- [TEST_REPORT.md](TEST_REPORT.md) — 42/42 Vitest + 4/4 Playwright + `axe-core` WCAG 2.2 AA results
-- [WEBSITE_VERIFICATION.md](WEBSITE_VERIFICATION.md) — 5-viewport UI & keyboard inspection results
-- [SCORING_CHECKLIST.md](SCORING_CHECKLIST.md) — Full 7-parameter evidence matrix
-- [DEPLOYMENT.md](DEPLOYMENT.md) — Local & Vercel setup steps
+- [CODE_QUALITY_REPORT.md](CODE_QUALITY_REPORT.md) — ESLint, TypeScript, Madge, `jscpd` (`2.53%`), & Knip measurements
+- [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — OWASP controls, CSP/headers, `.next/static` scan (`0` leaks), & boundaries
+- [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) — Lighthouse (`99` Perf / `100` A11y / `100` BP), caching, & `10/100/1000` scaling
+- [MATCHING_EVALUATION.md](MATCHING_EVALUATION.md) — 50-case controlled evaluation (`Precision=1.0, Recall=1.0, F1=1.0` on 42 non-ambiguous; 8 ambiguous separated)
+- [TEST_REPORT.md](TEST_REPORT.md) — 47/47 Vitest (`79.67%` stmts with zero `lib/` exclusions) + 4/4 Playwright results
+- [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) — WCAG 2.2 AA `axe-core` (`0` violations) & Lighthouse `100/100`
+- [WEBSITE_VERIFICATION.md](WEBSITE_VERIFICATION.md) — 5-viewport (`320px–1920px`) live UI & keyboard inspection results
+- [SCORING_CHECKLIST.md](SCORING_CHECKLIST.md) — Full 8-column MISSION 100 evidence matrix
+- [DEPLOYMENT.md](DEPLOYMENT.md) — Local & Vercel deployment steps

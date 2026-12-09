@@ -20,17 +20,9 @@ import {
 
 export const runtime = 'nodejs';
 
-export async function GET() {
-  return methodNotAllowedResponse();
-}
-
-export async function PUT() {
-  return methodNotAllowedResponse();
-}
-
-export async function DELETE() {
-  return methodNotAllowedResponse();
-}
+export const GET = methodNotAllowedResponse;
+export const PUT = methodNotAllowedResponse;
+export const DELETE = methodNotAllowedResponse;
 
 export async function POST(request: Request) {
   const validated = await validateSecuredJsonPost({

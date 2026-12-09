@@ -250,7 +250,7 @@ const STOPWORDS = new Set([
   'lost',
 ]);
 
-export const CAMPUS_LOCATION_ZONES: Array<{ zone: string; keywords: string[] }> = [
+const CAMPUS_LOCATION_ZONES: Array<{ zone: string; keywords: string[] }> = [
   {
     zone: 'library',
     keywords: ['library', 'reading room', 'study hall', 'book return', 'library entrance', 'reference desk'],

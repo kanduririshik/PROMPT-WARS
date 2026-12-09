@@ -54,7 +54,7 @@ export function hasConflictingAcceptedClaim(
 }
 
 export const MAX_HANDOVER_CODE_ATTEMPTS = 5;
-export const HANDOVER_CODE_TTL_MS = 24 * 60 * 60 * 1000;
+const HANDOVER_CODE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function generateDemoConfirmationCode(): string {
   if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.getRandomValues) {

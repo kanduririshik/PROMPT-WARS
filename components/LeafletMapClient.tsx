@@ -3,7 +3,7 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 
-export interface MapPinPoint {
+interface MapPinPoint {
   latitude: number;
   longitude: number;
   label: string;

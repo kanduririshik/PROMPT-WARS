@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "eval:matching": "npx tsx tests/unit/run-matching-eval.ts"
+    "eval:matching": "npx tsx tests/unit/run-matching-eval.ts",
+    "benchmark:scaling": "npx tsx tests/unit/run-scaling-benchmark.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",

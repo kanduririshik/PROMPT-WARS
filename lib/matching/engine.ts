@@ -72,27 +72,31 @@ export function haversineDistanceMeters(
   return R * c;
 }
 
-function jaccardSimilarity(tokensA: string[], tokensB: string[]): number {
-  if (tokensA.length === 0 || tokensB.length === 0) return 0;
+function computeTokenSetsOverlap(
+  tokensA: string[],
+  tokensB: string[]
+): { intersection: number; sizeA: number; sizeB: number } {
+  if (tokensA.length === 0 || tokensB.length === 0) {
+    return { intersection: 0, sizeA: tokensA.length, sizeB: tokensB.length };
+  }
   const setA = new Set(tokensA);
   const setB = new Set(tokensB);
   let intersection = 0;
   for (const t of setA) {
     if (setB.has(t)) intersection++;
   }
-  const union = setA.size + setB.size - intersection;
+  return { intersection, sizeA: setA.size, sizeB: setB.size };
+}
+
+function jaccardSimilarity(tokensA: string[], tokensB: string[]): number {
+  const { intersection, sizeA, sizeB } = computeTokenSetsOverlap(tokensA, tokensB);
+  const union = sizeA + sizeB - intersection;
   return union === 0 ? 0 : intersection / union;
 }
 
 function overlapCoefficient(tokensA: string[], tokensB: string[]): number {
-  if (tokensA.length === 0 || tokensB.length === 0) return 0;
-  const setA = new Set(tokensA);
-  const setB = new Set(tokensB);
-  let intersection = 0;
-  for (const t of setA) {
-    if (setB.has(t)) intersection++;
-  }
-  const minSize = Math.min(setA.size, setB.size);
+  const { intersection, sizeA, sizeB } = computeTokenSetsOverlap(tokensA, tokensB);
+  const minSize = Math.min(sizeA, sizeB);
   return minSize === 0 ? 0 : intersection / minSize;
 }
 
@@ -362,6 +366,18 @@ export function computeDescriptionSimilarity(
   };
 }
 
+function isValidGpsCoords(
+  c: GeoCoordinates | null | undefined
+): c is GeoCoordinates {
+  return Boolean(
+    c &&
+      Number.isFinite(c.latitude) &&
+      Number.isFinite(c.longitude) &&
+      Math.abs(c.latitude) <= 90 &&
+      Math.abs(c.longitude) <= 180
+  );
+}
+
 export function computeLocationCompatibility(
   lostLocation: string,
   foundLocation: string,
@@ -373,8 +389,8 @@ export function computeLocationCompatibility(
   similarities: string[];
   uncertainties: string[];
 } {
-  // Use Haversine distance when BOTH reports provide valid GPS coordinates
-  if (lostCoords && foundCoords) {
+  // Use Haversine distance when BOTH reports provide valid finite GPS coordinates
+  if (isValidGpsCoords(lostCoords) && isValidGpsCoords(foundCoords)) {
     const distanceMeters = Math.round(haversineDistanceMeters(lostCoords, foundCoords));
     const combinedAccuracy = Math.round(
       (lostCoords.accuracyMeters || 0) + (foundCoords.accuracyMeters || 0)

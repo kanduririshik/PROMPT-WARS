@@ -10,7 +10,7 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json-summary'],
       include: ['lib/**/*.ts'],
-      exclude: ['lib/ai/gemini-client.ts', '**/*.d.ts'],
+      exclude: ['**/*.d.ts'],
     },
   },
   resolve: {

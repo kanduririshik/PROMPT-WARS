@@ -4,6 +4,7 @@ import {
   rankMatches,
   scoreCandidatePair,
 } from '@/lib/matching/engine';
+import { PROMPT_SCHEMA_VERSION } from '@/lib/ai/gemini-client';
 import {
   getDb,
   getPortalParticipantId,
@@ -45,7 +46,6 @@ import type {
 } from '@/types/drishti';
 
 const MAX_DIRECT_IMAGE_COMPARISONS_PER_SUBMISSION = 3;
-const VISION_CACHE_SCHEMA_VERSION = 'v2';
 const STALE_WORKFLOW_LOCK_MS = 45_000;
 
 const inFlightVisionRequests = new Map<
@@ -165,7 +165,7 @@ export async function runVisionIntelligenceAgent(params: {
     try {
       const cached = await db.image_analysis.get(params.imageHash);
       const cacheVersionMatches =
-        cached && (!cached.schemaVersion || cached.schemaVersion === VISION_CACHE_SCHEMA_VERSION);
+        cached && (!cached.schemaVersion || cached.schemaVersion === PROMPT_SCHEMA_VERSION);
       if (cached && cacheVersionMatches) {
         params.onStep?.('Extracting visual characteristics');
         await finishAgentEvent(
@@ -210,7 +210,7 @@ export async function runVisionIntelligenceAgent(params: {
         imageHash: params.imageHash,
         result: analysis,
         model,
-        schemaVersion: VISION_CACHE_SCHEMA_VERSION,
+        schemaVersion: PROMPT_SCHEMA_VERSION,
         analyzedAt: new Date().toISOString(),
       });
 
@@ -323,37 +323,82 @@ export interface SubmitFoundReportInput {
   provenance: ReportFieldProvenance;
 }
 
+async function persistAndMatchReportWorkflow(params: {
+  report: ReportRecord;
+  imageRecord: StoredImageRecord | null;
+  matchForeignKey: 'lostReportId' | 'foundReportId';
+  oppositeType: 'lost' | 'found';
+  syncEvent: 'LOST_REPORT_CREATED' | 'FOUND_REPORT_CREATED';
+  syncLabel: string;
+  onProgress?: (snapshot: LiveDetectiveSnapshot) => void;
+}): Promise<{ report: ReportRecord; matchesCreated: MatchRecord[]; snapshot: LiveDetectiveSnapshot }> {
+  const db = getDb();
+  const { report } = params;
+
+  const duplicate = await db.reports
+    .where('submissionKey')
+    .equals(report.submissionKey)
+    .first();
+  if (duplicate) {
+    const existingMatches = await db.matches
+      .where(params.matchForeignKey)
+      .equals(duplicate.id)
+      .toArray();
+    return {
+      report: duplicate,
+      matchesCreated: existingMatches,
+      snapshot: {
+        workflowId: `wf-match-${duplicate.id.slice(0, 10)}`,
+        step: existingMatches.length > 0 ? 'Completed' : 'No compatible match',
+        imageId: duplicate.imageId,
+        candidatesChecked: existingMatches.length,
+        matchesCreated: existingMatches.length,
+        notificationSent: existingMatches.length > 0,
+        errorMessage: null,
+        startedAt: duplicate.createdAt,
+        completedAt: duplicate.updatedAt,
+        durationMs: 0,
+        analysis: duplicate.aiAnalysis,
+      },
+    };
+  }
+
+  try {
+    await db.transaction('rw', [db.images, db.reports], async () => {
+      if (params.imageRecord) {
+        await db.images.put(params.imageRecord);
+      }
+      await db.reports.add(report);
+    });
+  } catch (err) {
+    if (isQuotaExceededError(err)) {
+      throw new Error(
+        'Browser storage quota exceeded. Please remove older reports or reset demo data.'
+      );
+    }
+    throw err;
+  }
+
+  broadcastDrishtiEvent(params.syncEvent, report.id, `${params.syncLabel}: ${report.itemName}`);
+
+  const oppositeReports = await db.reports
+    .where('type')
+    .equals(params.oppositeType)
+    .toArray();
+
+  const { matchesCreated, snapshot } = await executeOneToManyMatching(
+    report,
+    oppositeReports,
+    params.onProgress
+  );
+
+  return { report, matchesCreated, snapshot };
+}
+
 export async function submitLostReportWorkflow(
   input: SubmitLostReportInput,
   onProgress?: (snapshot: LiveDetectiveSnapshot) => void
 ): Promise<{ report: ReportRecord; matchesCreated: MatchRecord[]; snapshot: LiveDetectiveSnapshot }> {
-  const db = getDb();
-
-  const duplicate = await db.reports
-    .where('submissionKey')
-    .equals(input.submissionKey)
-    .first();
-  if (duplicate) {
-    const existingMatches = await db.matches
-      .where('lostReportId')
-      .equals(duplicate.id)
-      .toArray();
-    const snap: LiveDetectiveSnapshot = {
-      workflowId: `wf-match-${duplicate.id.slice(0, 10)}`,
-      step: existingMatches.length > 0 ? 'Completed' : 'No compatible match',
-      imageId: duplicate.imageId,
-      candidatesChecked: existingMatches.length,
-      matchesCreated: existingMatches.length,
-      notificationSent: existingMatches.length > 0,
-      errorMessage: null,
-      startedAt: duplicate.createdAt,
-      completedAt: duplicate.updatedAt,
-      durationMs: 0,
-      analysis: duplicate.aiAnalysis,
-    };
-    return { report: duplicate, matchesCreated: existingMatches, snapshot: snap };
-  }
-
   const now = new Date().toISOString();
   const report: ReportRecord = {
     id: `lost-${crypto.randomUUID()}`,
@@ -384,69 +429,21 @@ export async function submitLostReportWorkflow(
     updatedAt: now,
   };
 
-  try {
-    await db.transaction('rw', [db.images, db.reports], async () => {
-      if (input.imageRecord) {
-        await db.images.put(input.imageRecord);
-      }
-      await db.reports.add(report);
-    });
-  } catch (err) {
-    if (isQuotaExceededError(err)) {
-      throw new Error(
-        'Browser storage quota exceeded. Please remove older reports or reset demo data.'
-      );
-    }
-    throw err;
-  }
-
-  broadcastDrishtiEvent('LOST_REPORT_CREATED', report.id, `Lost report: ${report.itemName}`);
-
-  const foundReports = await db.reports
-    .where('type')
-    .equals('found')
-    .toArray();
-
-  const { matchesCreated, snapshot } = await executeOneToManyMatching(
+  return persistAndMatchReportWorkflow({
     report,
-    foundReports,
-    onProgress
-  );
-
-  return { report, matchesCreated, snapshot };
+    imageRecord: input.imageRecord,
+    matchForeignKey: 'lostReportId',
+    oppositeType: 'found',
+    syncEvent: 'LOST_REPORT_CREATED',
+    syncLabel: 'Lost report',
+    onProgress,
+  });
 }
 
 export async function submitFoundReportWorkflow(
   input: SubmitFoundReportInput,
   onProgress?: (snapshot: LiveDetectiveSnapshot) => void
 ): Promise<{ report: ReportRecord; matchesCreated: MatchRecord[]; snapshot: LiveDetectiveSnapshot }> {
-  const db = getDb();
-
-  const duplicate = await db.reports
-    .where('submissionKey')
-    .equals(input.submissionKey)
-    .first();
-  if (duplicate) {
-    const existingMatches = await db.matches
-      .where('foundReportId')
-      .equals(duplicate.id)
-      .toArray();
-    const snap: LiveDetectiveSnapshot = {
-      workflowId: `wf-match-${duplicate.id.slice(0, 10)}`,
-      step: existingMatches.length > 0 ? 'Completed' : 'No compatible match',
-      imageId: duplicate.imageId,
-      candidatesChecked: existingMatches.length,
-      matchesCreated: existingMatches.length,
-      notificationSent: existingMatches.length > 0,
-      errorMessage: null,
-      startedAt: duplicate.createdAt,
-      completedAt: duplicate.updatedAt,
-      durationMs: 0,
-      analysis: duplicate.aiAnalysis,
-    };
-    return { report: duplicate, matchesCreated: existingMatches, snapshot: snap };
-  }
-
   const now = new Date().toISOString();
   const report: ReportRecord = {
     id: `found-${crypto.randomUUID()}`,
@@ -477,36 +474,15 @@ export async function submitFoundReportWorkflow(
     updatedAt: now,
   };
 
-  try {
-    await db.transaction('rw', [db.images, db.reports], async () => {
-      if (input.imageRecord) {
-        await db.images.put(input.imageRecord);
-      }
-      await db.reports.add(report);
-    });
-  } catch (err) {
-    if (isQuotaExceededError(err)) {
-      throw new Error(
-        'Browser storage quota exceeded. Please remove older reports or reset demo data.'
-      );
-    }
-    throw err;
-  }
-
-  broadcastDrishtiEvent('FOUND_REPORT_CREATED', report.id, `Found report: ${report.itemName}`);
-
-  const lostReports = await db.reports
-    .where('type')
-    .equals('lost')
-    .toArray();
-
-  const { matchesCreated, snapshot } = await executeOneToManyMatching(
+  return persistAndMatchReportWorkflow({
     report,
-    lostReports,
-    onProgress
-  );
-
-  return { report, matchesCreated, snapshot };
+    imageRecord: input.imageRecord,
+    matchForeignKey: 'foundReportId',
+    oppositeType: 'lost',
+    syncEvent: 'FOUND_REPORT_CREATED',
+    syncLabel: 'Found report',
+    onProgress,
+  });
 }
 
 async function executeOneToManyMatching(

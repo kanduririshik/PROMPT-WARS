@@ -5,19 +5,17 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   AlertCircle,
-  Bell,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ExternalLink,
   Loader2,
   MapPin,
   Search,
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
-import dynamic from 'next/dynamic';
 import { AIDetectivePanel } from '@/components/AIDetectivePanel';
+import { HandoverRecoveryCard } from '@/components/HandoverRecoveryCard';
+import { PortalNotificationsCard } from '@/components/PortalNotificationsCard';
 import { PortalReportForm } from '@/components/PortalReportForm';
 import { PortalShell } from '@/components/PortalShell';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -37,10 +35,6 @@ import {
   quickLoginForPortal,
 } from '@/lib/storage/session';
 import { subscribeCrossTabEvents } from '@/lib/sync/cross-tab';
-import {
-  markAllNotificationsAsReadForPortal,
-  markNotificationAsRead,
-} from '@/lib/workflows/notifications';
 import type {
   AgentEventRecord,
   ClaimRecord,
@@ -51,11 +45,6 @@ import type {
   ReportRecord,
   TabSession,
 } from '@/types/drishti';
-
-const DynamicMap = dynamic(
-  () => import('@/components/LeafletMapClient').then((m) => m.LeafletMapClient),
-  { ssr: false }
-);
 
 function OwnerPortalInner() {
   const router = useRouter();
@@ -660,85 +649,19 @@ function OwnerPortalInner() {
                   )}
 
                   {rec && (
-                    <div className="rounded-xl border border-[#C9BFA9] bg-[#FAF7F0] p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-bold text-[#111111]">
-                          Safe Handover Details ({rec.handoverLocation})
-                        </p>
-                        <span className="rounded bg-white border border-[#C9BFA9] px-2.5 py-1 text-xs font-mono font-bold text-[#111111]">
-                          Handover Code: {rec.confirmationCode}
-                        </span>
-                      </div>
-
-                      {rec.handoverCoordinates && (
-                        <div className="space-y-2">
-                          <DynamicMap
-                            latitude={rec.handoverCoordinates.latitude}
-                            longitude={rec.handoverCoordinates.longitude}
-                            label={rec.handoverLocation}
-                          />
-                          <a
-                            href={`https://www.openstreetmap.org/directions?to=${rec.handoverCoordinates.latitude}%2C${rec.handoverCoordinates.longitude}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#111111] hover:underline"
-                          >
-                            <span>Open Directions</span>
-                            <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
-                          </a>
-                        </div>
-                      )}
-
-                      {rec.status !== 'Recovered' && !rec.ownerConfirmed && (
-                        <div className="flex flex-wrap items-end gap-2.5 pt-1">
-                          <div>
-                            <label
-                              htmlFor={`owner-code-${rec.id}`}
-                              className="block text-xs font-semibold text-[#111111] mb-1"
-                            >
-                              Enter Handover Confirmation Code
-                            </label>
-                            <input
-                              id={`owner-code-${rec.id}`}
-                              type="text"
-                              value={handoverCodeByRec[rec.id] ?? ''}
-                              onChange={(e) =>
-                                setHandoverCodeByRec((prev) => ({
-                                  ...prev,
-                                  [rec.id]: e.target.value,
-                                }))
-                              }
-                              placeholder={rec.confirmationCode}
-                              className="rounded-lg border border-[#C9BFA9] bg-white px-3 py-1.5 text-sm font-mono uppercase text-[#111111]"
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            disabled={busyRecoveryId === rec.id}
-                            onClick={() => void handleConfirmReceived(rec.id)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#111111] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#2A2620]"
-                          >
-                            <CheckCircle2 className="h-4 w-4" aria-hidden={true} />
-                            <span>Confirm Item Received</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {rec.ownerConfirmed && rec.status !== 'Recovered' && (
-                        <p className="text-xs font-semibold text-amber-900">
-                          Owner receipt confirmed — awaiting User 2 confirmation of handover.
-                        </p>
-                      )}
-
-                      <ul className="text-xs text-[#4A453C] space-y-0.5 pt-2 border-t border-[#D8CFC0]">
-                        {rec.history.map((h, i) => (
-                          <li key={i}>
-                            {new Date(h.timestamp).toLocaleTimeString()} —{' '}
-                            <strong>{h.toStatus}</strong> ({h.actorLabel}): {h.note}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                    <HandoverRecoveryCard
+                      recovery={rec}
+                      portal="owner"
+                      codeValue={handoverCodeByRec[rec.id] ?? ''}
+                      onCodeChange={(nextCode) =>
+                        setHandoverCodeByRec((prev) => ({
+                          ...prev,
+                          [rec.id]: nextCode,
+                        }))
+                      }
+                      onConfirm={() => void handleConfirmReceived(rec.id)}
+                      busy={busyRecoveryId === rec.id}
+                    />
                   )}
                 </article>
               );
@@ -808,66 +731,13 @@ function OwnerPortalInner() {
           )}
         </section>
 
-        <section
-          id="portal-notifications"
-          className="rounded-2xl border border-[#D8CFC0] bg-white p-5 shadow-xs space-y-3"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-[#111111]" aria-hidden={true} />
-              <h2 className="text-base font-bold text-[#111111]">
-                Owner Notifications
-              </h2>
-            </div>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={async () => {
-                  await markAllNotificationsAsReadForPortal('owner');
-                  await refreshOwnerData();
-                }}
-                className="text-xs font-semibold text-[#111111] hover:underline"
-              >
-                Mark all read
-              </button>
-            )}
-          </div>
-          {notifications.length === 0 ? (
-            <p className="text-xs text-[#4A453C]">
-              No notifications yet. You will be alerted automatically when a matching found report is submitted.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {notifications.map((n) => (
-                <li
-                  key={n.id}
-                  className={`rounded-xl border p-3 text-xs flex items-start justify-between gap-2 ${
-                    n.read
-                      ? 'border-[#D8CFC0] bg-[#FAF7F0]'
-                      : 'border-[#C9BFA9] bg-[#FAF7F0]'
-                  }`}
-                >
-                  <div className="space-y-0.5">
-                    <p className="font-bold text-[#111111]">{n.title}</p>
-                    <p className="text-[#4A453C]">{n.message}</p>
-                  </div>
-                  {!n.read && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await markNotificationAsRead(n.id);
-                        await refreshOwnerData();
-                      }}
-                      className="text-[11px] font-semibold text-[#111111] hover:underline shrink-0"
-                    >
-                      Mark read
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <PortalNotificationsCard
+          portal="owner"
+          title="Owner Notifications"
+          emptyText="No notifications yet. You will be alerted automatically when a matching found report is submitted."
+          notifications={notifications}
+          onRefresh={refreshOwnerData}
+        />
       </div>
     </PortalShell>
   );

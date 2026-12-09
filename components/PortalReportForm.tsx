@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   AlertCircle,
   Camera,
@@ -12,8 +13,12 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { LiveCameraCapture } from './LiveCameraCapture';
 import { LocationPicker } from './LocationPicker';
+
+const LiveCameraCapture = dynamic(
+  () => import('./LiveCameraCapture').then((m) => m.LiveCameraCapture),
+  { ssr: false }
+);
 import {
   runVisionIntelligenceAgent,
   submitFoundReportWorkflow,

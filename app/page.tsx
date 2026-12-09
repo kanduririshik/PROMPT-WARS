@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import {
   AlertCircle,
   ArrowLeft,
@@ -18,7 +19,11 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { DrishtiLogo } from '@/components/DrishtiLogo';
-import { FloatingChatbot } from '@/components/FloatingChatbot';
+
+const FloatingChatbot = dynamic(
+  () => import('@/components/FloatingChatbot').then((m) => m.FloatingChatbot),
+  { ssr: false }
+);
 import {
   authenticateDemoCredentials,
   quickLoginForPortal,

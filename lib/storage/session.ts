@@ -2,7 +2,7 @@ import type { DemoUsername, PortalType, TabSession } from '@/types/drishti';
 
 const SESSION_STORAGE_KEY = 'drishti_tab_session_v1';
 
-export interface DemoAccountSpec {
+interface DemoAccountSpec {
   username: DemoUsername;
   password: string;
   portal: PortalType;
@@ -10,7 +10,7 @@ export interface DemoAccountSpec {
   destination: '/owner' | '/finder';
 }
 
-export const DEMO_ACCOUNTS: Record<DemoUsername, DemoAccountSpec> = {
+const DEMO_ACCOUNTS: Record<DemoUsername, DemoAccountSpec> = {
   user1: {
     username: 'user1',
     password: 'demo123',
